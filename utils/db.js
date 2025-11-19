@@ -27,18 +27,60 @@ export const initDatabase = () => {
       );
     `);
     console.log('Database initialized successfully');
+    
+    // Add demo users if they don't exist
+    addDemoUsers();
   } catch (error) {
     console.log('Database error:', error);
   }
 };
 
+// Add demo users
+const addDemoUsers = async () => {
+  try {
+    const demoUsers = [
+      { email: 'jonathan@example.com', username: 'jonathan', password: 'password123', avatar: null },
+      { email: 'smith@example.com', username: 'smith', password: 'password123', avatar: null },
+      { email: 'ryan@example.com', username: 'ryan', password: 'password123', avatar: null }
+    ];
+
+    for (const user of demoUsers) {
+      try {
+        await registerUser(user.email, user.username, user.password, user.avatar);
+      } catch (error) {
+        // User already exists, skip
+      }
+    }
+  } catch (error) {
+    console.log('Error adding demo users:', error);
+  }
+};
+
+// utils/db.js - Update the registerUser function
 export const registerUser = async (email, username, password, avatar = null) => {
   try {
+    // Check if user already exists
+    const existingUser = await db.getAllSync(
+      'SELECT * FROM users WHERE email = ? OR username = ?',
+      [email, username]
+    );
+
+    if (existingUser.length > 0) {
+      throw new Error('Email or username already exists');
+    }
+
+    // New users have no avatar by default
     const result = db.runSync(
       'INSERT INTO users (email, username, password, avatar) VALUES (?, ?, ?, ?)',
-      [email, username, password, avatar]
+      [email, username, password, null] // Set avatar to null for new users
     );
-    return result;
+    
+    return {
+      id: result.lastInsertRowId,
+      email,
+      username,
+      avatar: null // Return null for new users
+    };
   } catch (error) {
     throw error;
   }
@@ -46,15 +88,21 @@ export const registerUser = async (email, username, password, avatar = null) => 
 
 export const loginUser = async (emailOrUsername, password) => {
   try {
-    const result = db.getAllSync(
+    const result = await db.getAllSync(
       'SELECT * FROM users WHERE (email = ? OR username = ?) AND password = ?',
       [emailOrUsername, emailOrUsername, password]
     );
     
     if (result.length > 0) {
-      return result[0];
+      const user = result[0];
+      return {
+        id: user.id,
+        email: user.email,
+        username: user.username,
+        avatar: user.avatar
+      };
     } else {
-      throw new Error('Invalid credentials');
+      throw new Error('Invalid email/username or password');
     }
   } catch (error) {
     throw error;
